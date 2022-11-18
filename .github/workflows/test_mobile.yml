@@ -1,0 +1,62 @@
+name: Mobile Native Tests
+
+on:
+  pull_request:
+    # The branches below must be a subset of the branches above
+    branches: [ master ]
+#  schedule:
+#    - cron: '00 1 * * *'
+  workflow_dispatch:
+
+jobs:
+  mobile:
+    name: Run Mobile-based Tests on MacOS
+    runs-on: macos-11
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+      - name: Set up JDK 17
+        uses: actions/setup-java@v3
+        with:
+          java-version: '17'
+          distribution: 'zulu'
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v3
+        with:
+          node-version: '16'
+      - name: Set up Appium
+        run: npm install appium
+      - name: Run Appium Server
+        run: ./node_modules/.bin/appium --log-timestamp &
+      - name: Poll for Appium Server to Start
+        run: |
+          until $(curl --output /dev/null --silent --head --fail http://localhost:4723/wd/hub/sessions); do
+            sleep 5
+          done
+      - name: Run all tests
+        continue-on-error: true
+        if: always()
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: aosp_atd
+          arch: x86
+          profile: Galaxy Nexus
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          channel: canary
+          script: mvn test -DexecutionAddress="localhost:4723" -DtargetOperatingSystem="Android" -Dmobile_automationName="UIAutomator2" -Dmobile_app="src/test/resources/TestDataFiles/apps/ApiDemos-debug.apk" -DgenerateAllureReportArchive="true" -Dtest="%regex[.*Android.*]"
+
+      - name: Upload Allure Report as Pipeline Artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: Mobile Native Tests Allure Report
+          path: "generatedReport_*.zip"
+
+      - name: Upload Extent Report as Pipeline Artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: Mobile Native Tests Extent Report
+          path: "extent-reports/ExtentReports_*.html"
